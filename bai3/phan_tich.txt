@@ -1,0 +1,154 @@
+Kịch bản phức tạp trong hệ thống thương mại điện tử
+Bước 1 — Người dùng A thêm sản phẩm vào giỏ
+
+Sản phẩm X:
+
+Stock = 5
+Price = 1.000.000
+
+Người dùng A thêm:
+
+Quantity = 5
+
+Giỏ hàng lúc này:
+
+Cart A:
+- Product X : 5
+Bước 2 — Người dùng B mua sản phẩm
+
+Người dùng B checkout thành công:
+
+Mua 3 sản phẩm X
+
+Tồn kho mới:
+
+Stock = 2
+Bước 3 — Người dùng A cập nhật số lượng
+
+Người dùng A đổi:
+
+5 -> 7
+Các điểm dễ phát sinh lỗi
+1. Không kiểm tra tồn kho mới nhất
+
+Nếu ShoppingCartService chỉ kiểm tra:
+
+số lượng cũ trong cart
+hoặc dữ liệu cache
+
+thì hệ thống có thể cho phép:
+
+Quantity = 7
+
+trong khi tồn kho thực tế chỉ còn:
+
+Stock = 2
+Hậu quả
+overselling
+checkout thất bại
+dữ liệu kho sai
+khách hàng thanh toán nhưng không có hàng
+2. Race Condition
+
+Hai request đồng thời:
+
+Request A:
+update quantity = 7
+
+Request B:
+checkout product X
+
+Nếu không:
+
+lock dữ liệu
+transaction
+kiểm tra tồn kho realtime
+
+thì cả hai request đều có thể pass.
+
+Hậu quả
+Stock = -5
+3. Giá sản phẩm không đồng bộ
+
+Giả sử:
+
+Old price = 1.000.000
+New price = 900.000
+
+Nếu cart dùng giá cũ:
+
+tổng tiền sai
+checkout sai
+khuyến mãi sai
+
+Theo nghiệp vụ:
+
+luôn dùng giá hiện hành.
+
+Do đó khi:
+
+add
+update quantity
+checkout
+
+đều phải đọc giá mới từ ProductRepository.
+
+4. Sản phẩm bị xóa khỏi hệ thống
+
+Ví dụ:
+
+Product X deleted
+
+nhưng cart vẫn chứa:
+
+CartItem(productId = X)
+
+Nếu service không xử lý:
+
+NullPointerException
+NoSuchElementException
+cart bị crash
+5. Quantity <= 0
+
+Ví dụ:
+
+update quantity = 0
+
+hoặc:
+
+quantity = -3
+
+Nếu không validate:
+
+cart item âm
+tổng tiền âm
+lỗi logic checkout
+6. Cart chưa tồn tại
+
+Người dùng mới:
+
+cartRepository.findByUserId(userId)
+= Optional.empty()
+
+Nếu service không tự tạo cart:
+
+lỗi null
+không thêm được sản phẩm
+7. Không save cart sau khi update
+
+Nếu update trong memory nhưng không:
+
+cartRepository.save(cart)
+
+thì:
+
+dữ liệu không persist
+reload mất dữ liệu
+Các exception có thể xảy ra
+Tình huống	Exception phù hợp
+Product không tồn tại	IllegalArgumentException
+Quantity <= 0	IllegalArgumentException
+Không đủ stock	IllegalStateException
+Cart không tồn tại	Tự tạo cart
+Product bị xóa khỏi hệ thống	IllegalArgumentException
+remove item không tồn tại	IllegalArgumentException
